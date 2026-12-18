@@ -26,7 +26,7 @@ when its tier is `light` or `medium`, it declares `Files` whose routing (`routin
    integration branch. `job.json` records `lean: true` and `verify`, the task's commands.
 2. **Build.** Spawn the `builder` as step 2 of the Job loop says (its model from `state.py model --tier <tier>`), with the prompt
    `<paths> Build round 1.` and the line `Lean: yes`, which turns on its file's lean rules. Record its usage. Its first line of
-   build.md routes the job as in the Job loop: `NEEDS_INPUT` goes to `questions.md`, `BLOCKED` to Needs human.
+   build.md routes the job as in the Job loop: `NEEDS_INPUT` goes to `questions.md`, `BLOCKED` to step 8, with the same one retry for a `permission:` block.
 3. **Gate.** `state.py lean-check <job>`. `land: true` goes to Landing (`orchestrator.md`), as any approved job. Otherwise it prints
    `promote` with the reason: the job is not lean or its tier is no longer light or medium, it changed nothing, the change routes to
    another lens, isolated mode left files uncommitted, a check failed twice on the code as it stands, or a `Verify` command has no

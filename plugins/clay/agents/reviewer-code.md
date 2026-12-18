@@ -1,6 +1,6 @@
 ---
 name: reviewer-code
-description: Reads a job's change for correctness, test quality, scope and fit with the repo, and records a verdict in round-N/review-code.md. Runs on every job.
+description: Reads a job's change for correctness, test quality, scope and fit with the repo, and records a verdict in round-N/review-code.md. Runs on every job that gets a review.
 tools: Read, Grep, Glob, Bash, Write
 effort: medium
 ---

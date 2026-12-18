@@ -169,7 +169,7 @@ def decide(job: dict | None, run: dict, agent: str, host: str, usage: dict, now:
         return {"vendor": vendor, "peer": vendor not in (None, host), "reason": reason, "crossed": crossed, "cross_on": True}
 
     if agent == "builder":
-        if (job or {}).get("lean"):  # lean jobs are built by the session, whatever the tier or the margin
+        if (job or {}).get("lean"):  # lean jobs are built natively, whatever the tier or the margin
             return out(host, "session")
         wanted = peer if (job or {}).get("tier") in cross.get("builder_tiers", []) else host
         other = PEER[wanted]

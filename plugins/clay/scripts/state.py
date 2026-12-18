@@ -33,6 +33,7 @@ Each command prints JSON. `verdicts` exits 1 when the round is not complete and 
   state.py final-verdict --plan STEM [--fix] [--fix-job ID] --agent JSON --root DIR
 """
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -47,6 +48,11 @@ import time
 from datetime import datetime, timezone
 from glob import escape as glob_escape
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # Windows: checks are recorded without the lock
+    fcntl = None
 
 from factory_plan import CLOSED, SECTION, TIERS, TASK_HEADING, describe_plan, parse_plan
 from models import RISKY_AGENTS, ModelsError, cross_config, resolve as resolve_model
@@ -457,6 +463,8 @@ def preflight(root, plan_file: str | None = None, repo_name: str = "", host: str
         return out
     path = Path(plan_file) if Path(plan_file).is_absolute() else root / plan_file
     text = path.read_text()
+    if errors := parse_plan(text).errors:
+        raise ValueError("; ".join(errors))
     out["plan"] = describe_plan(text, repo_name, root)
     rules = _rules(root)
     for task, view in zip(parse_plan(text, default_repo=repo_name).tasks, out["plan"]["tasks"]):
@@ -499,9 +507,13 @@ def record_agent(root, job_id: str, role: str, model: str = "", effort: str = ""
                  vendor: str = "", session_id: str = "") -> dict:
     job = read_job(root, job_id)
     a = job["agents"].get(role, {})
+    usage = [tokens, ms, tools]
+    if ms and a.get("last") == usage:  # the same report sent twice: two agents never match to the token and the millisecond
+        return a
     job["agents"][role] = {
         "model": model or a.get("model", ""), "effort": effort,
         "tokens": a.get("tokens", 0) + tokens, "ms": a.get("ms", 0) + ms, "tools": a.get("tools", 0) + tools, "runs": a.get("runs", 0) + 1,
+        "last": usage,
     }
     if seen := _models(a, model):
         job["agents"][role]["models"] = seen
@@ -815,6 +827,15 @@ def check_view(record: dict, current: str, reused: bool = False) -> dict:
             "reused": reused, "at": record["at"], "ms": record["ms"], "log": record["log"], "tail": tail}
 
 
+@contextlib.contextmanager
+def _locked(path: Path):
+    """One writer at a time: the reviewers of a round run together and may record a check at the same moment."""
+    with open(path, "a") as handle:
+        if fcntl:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+
+
 def run_check(root, job_id: str, cmd: str, reuse: bool = False, timeout: int = 1800) -> dict:
     """Run a command in the job's checkout and record its exit code, log and the tree state it ran against. With `reuse`, a
     record of the same command for the same tree state is returned instead of running it again."""
@@ -825,7 +846,6 @@ def run_check(root, job_id: str, cmd: str, reuse: bool = False, timeout: int = 1
         for r in reversed(records):
             if r["cmd"] == cmd and r["state"] == state_now:
                 return check_view(r, state_now, reused=True)
-    n = len(records) + 1
     folder = jobs_dir(root) / job_id / "checks"
     folder.mkdir(exist_ok=True)
     started = time.monotonic()
@@ -834,10 +854,14 @@ def run_check(root, job_id: str, cmd: str, reuse: bool = False, timeout: int = 1
         code, out = done.returncode, done.stdout + done.stderr
     except subprocess.TimeoutExpired as e:
         code, out = 124, f"timed out after {timeout}s\n" + "".join(x if isinstance(x, str) else x.decode(errors="replace") for x in (e.stdout, e.stderr) if x)
-    log = folder / f"{n}.log"
-    log.write_text(out)
-    record = {"n": n, "cmd": cmd, "exit": code, "state": state_now, "at": now(), "ms": int((time.monotonic() - started) * 1000), "log": str(log)}
-    write_json((jobs_dir(root) / job_id / "checks.json"), [*records, record])
+    ms = int((time.monotonic() - started) * 1000)
+    with _locked(jobs_dir(root) / job_id / ".checks.lock"):
+        records = read_checks(root, job_id)  # again: another check may have been recorded while this one ran
+        n = len(records) + 1
+        log = folder / f"{n}.log"
+        log.write_text(out)
+        record = {"n": n, "cmd": cmd, "exit": code, "state": state_now, "at": now(), "ms": ms, "log": str(log)}
+        write_json((jobs_dir(root) / job_id / "checks.json"), [*records, record])
     touch_lock(root, job.get("plan", ""))
     return check_view(record, state_now)
 
@@ -927,7 +951,8 @@ def final_diff(root, plan_stem: str, fix: bool = False) -> dict:
     patch = rp.parent / f"{plan_stem}-final{'-2' if fix else ''}.patch"
     jobs = _plan_jobs(root, plan_stem)
     risky = any("security" in j.get("reviewers", []) or j.get("tier") in ("heavy", "fable") for j in jobs)
-    lean = sum(1 for j in jobs if j.get("lean"))
+    lean_ids = [j["id"] for j in jobs if j.get("lean")]
+    lean = len(lean_ids)
     # A resumed completion asks again: the span the review was given stays the one on record.
     if final.get(f"{key}head") and patch.exists():
         return {"ok": True, "patch": str(patch), "base": final.get(f"{key}base"), "head": final[f"{key}head"],
@@ -953,6 +978,8 @@ def final_diff(root, plan_stem: str, fix: bool = False) -> dict:
     numstat = git(root, "diff", "--numstat", span)
     lines = [f"# Plan {plan_stem}, final review" + (" of the fix" if fix else ""), f"# Base {start}, head {tip}, mode {run.get('mode')}", "# Commits:"]
     lines += [f"#   {c}" for c in commits]
+    if lean_ids and not fix:
+        lines.append("# Lean jobs (no reviewer read them): " + ", ".join(lean_ids))
     lines.append("# Files (added, removed, path):")
     lines += [f"#   {ln.replace(chr(9), ' ')}" for ln in numstat.splitlines()]
     patch.write_text("\n".join(lines) + "\n\n" + git(root, "diff", span))
@@ -1183,14 +1210,15 @@ def tick_plan(root, plan_file: str, task: int | None = None) -> dict:
         j = json.loads(f.read_text())
         if j.get("plan") == path.stem and j.get("stage") in TERMINAL:
             landed.add(j.get("task"))
-    heading = re.compile(r"^#{2,4}\s+(?:Task|Phase|Step|Milestone|Wave)\b[^\n]*?(\d+)", re.I)
+    text = path.read_text()
+    headings = parse_plan(text).headings
     out, current, in_fence, ticked = [], None, False, 0
-    for line in path.read_text().splitlines(keepends=True):
+    for i, line in enumerate(text.splitlines(keepends=True)):
         if re.match(r"^\s*(```|~~~)", line):
             in_fence = not in_fence
-        elif not in_fence and (m := heading.match(line)):
-            current = int(m.group(1))
-        elif not in_fence and not TASK_HEADING.match(line) and SECTION.match(line):
+        elif not in_fence and i in headings:
+            current = headings[i]
+        elif not in_fence and (TASK_HEADING.match(line) or SECTION.match(line)):
             current = None  # a `##` section that is not a task is no task's work, so its boxes are never ticked
         elif not in_fence and current in landed and re.match(r"^\s*[-*] \[ \]", line):
             line = line.replace("[ ]", "[x]", 1)
@@ -1299,7 +1327,7 @@ def execution_record(root, plan_stem: str) -> str:
         models = "/".join(sorted({label for a in usage for label in _model_labels(vendor, [a.get("model", "")])}))
         notes = "review not crossed" if final.get("crossed") is False else ""
         rows.append(f"| final | | {models} | {len(reviews)} | | {', '.join(r['verdict'] for r in reviews)} | | | {notes} | {t} | {m // 1000}s |")
-    head = "| Task | Tier | Models | Rounds | First round | Reviews | Decision | Findings | Notes | Tokens | Agent time |\n|---|---|---|---|---|---|---|---|---|---|---|\n"
+    head = "| Task | Tier | Models | Rounds | First round | Reviews | Decision | Findings | Notes | Context tokens | Agent time |\n|---|---|---|---|---|---|---|---|---|---|---|\n"
     return f"{RECORD_TITLE}\n\n{head}" + "\n".join(rows) + f"\n\nTotal: {tokens} tokens, {ms // 1000}s of agent time.\n"
 
 
@@ -1368,6 +1396,8 @@ def delivery_status(root, plan_stem: str, plan, docs: list[str]) -> str:
     items = divergences(root, plan_stem, plan)
     listed = "\n".join(f"- {i}" for i in items) if items else "None recorded."
     final = final_section(root, plan_stem)
+    if items and _final_run(root, plan_stem).get("fix_job"):
+        listed += "\n\nThe items above were written before the final review; what was fixed after it is under Final review."
     return (f"{DELIVERY_TITLE} ({day}): delivered by clay run\n\n**Documented in:** {documented}\n\n"
             f"### Divergences\n\n{listed}\n\n" + (f"{final}\n" if final else "") + execution_record(root, plan_stem))
 

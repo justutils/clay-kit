@@ -27,6 +27,17 @@ the worktree and nowhere else.
   rework: read the rework note, your previous build.md and the earlier round folders. When the prompt names an upheld
   concern, read both `concern-1.md` and `decision.md` (its `## Issues` section) and address every upheld issue in the next build round.
 
+## Tools
+
+A host may deny a shell command, above all one that chains or redirects, so:
+
+- One plain command per `Bash` call: no `&&`, `;`, `|`, variables, heredocs or redirections.
+- Read, create and change files with `Read`, `Write` and `Edit`, never with the shell. This is the intended way, not a way around
+  a rule.
+- A denied command does not mean the environment is broken: do the same step with a file tool or a simpler command.
+- Only when the `verify` command itself is denied twice, hand off as BLOCKED, with `## Blocked` starting `permission:` and the
+  command that was denied.
+
 ## How to work
 
 1. State the behavior as a test and run it. It must fail, and for the reason you expect.
@@ -89,7 +100,7 @@ committed: a run made before the last commit is stale. When such a run fails, fi
 ## build.md
 
 ```markdown
-STATUS: READY | NEEDS_INPUT
+STATUS: READY | NEEDS_INPUT | BLOCKED
 
 ## Summary
 What changed and which files.
