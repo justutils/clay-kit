@@ -20,6 +20,7 @@ Every command is a skill named `factory-<verb>`, so on Claude Code it is typed `
 | `/factory-rework [job] <note>` | you only | sends a waiting job back to its builder |
 | `/factory-answer [job] [text]` | you only | answers the questions a job is waiting on, now or later |
 | `/factory-backlog [options]` | you only | open plans, specs without a plan and, on request, code markers; read-only |
+| `/factory-estimate [what]` | you only | hours and complexity by activity, for a developer alone and with AI, from the plan or spec the conversation points to; can write them as a PDF for managers; read-only |
 | `/factory-unlock [plan]` | you only | releases the run lock of a plan, for a crashed run or to edit it |
 
 `[job]` may be left out when only one job waits, and may be the id, `002`, the task number or a piece of the id.

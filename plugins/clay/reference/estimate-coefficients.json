@@ -1,0 +1,48 @@
+{
+  "hours_per_day": 8,
+  "ranges": {"plan": [0.85, 1.25], "spec": [0.7, 1.5], "chat": [0.6, 1.8]},
+  "activities": {
+    "analysis": {
+      "S": {"human": 1, "ai": 0.5, "machine": 0.1},
+      "M": {"human": 2, "ai": 1, "machine": 0.1},
+      "L": {"human": 4, "ai": 2, "machine": 0.25},
+      "XL": {"human": 8, "ai": 4, "machine": 0.5}
+    },
+    "development": {
+      "S": {"human": 2, "ai": 0.5, "machine": 0.1},
+      "M": {"human": 5, "ai": 1.5, "machine": 0.25},
+      "L": {"human": 10, "ai": 3, "machine": 0.5},
+      "XL": {"human": 20, "ai": 6, "machine": 1}
+    },
+    "testing": {
+      "S": {"human": 1, "ai": 0.5, "machine": 0.1},
+      "M": {"human": 3, "ai": 1.5, "machine": 0.25},
+      "L": {"human": 6, "ai": 3, "machine": 0.5},
+      "XL": {"human": 12, "ai": 6, "machine": 0.75}
+    },
+    "review": {
+      "S": {"human": 0.5, "ai": 1, "machine": 0},
+      "M": {"human": 1, "ai": 2, "machine": 0},
+      "L": {"human": 2.5, "ai": 4, "machine": 0},
+      "XL": {"human": 5, "ai": 8, "machine": 0}
+    },
+    "integration": {
+      "S": {"human": 0.5, "ai": 0.5, "machine": 0},
+      "M": {"human": 1.5, "ai": 1.5, "machine": 0.1},
+      "L": {"human": 3, "ai": 3, "machine": 0.25},
+      "XL": {"human": 6, "ai": 6, "machine": 0.5}
+    },
+    "documentation": {
+      "S": {"human": 0.5, "ai": 0.25, "machine": 0.1},
+      "M": {"human": 1, "ai": 0.5, "machine": 0.1},
+      "L": {"human": 2, "ai": 1, "machine": 0.25},
+      "XL": {"human": 4, "ai": 2, "machine": 0.5}
+    },
+    "release": {
+      "S": {"human": 0.5, "ai": 0.5, "machine": 0},
+      "M": {"human": 1.5, "ai": 1.5, "machine": 0},
+      "L": {"human": 3, "ai": 3, "machine": 0},
+      "XL": {"human": 6, "ai": 6, "machine": 0}
+    }
+  }
+}

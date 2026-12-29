@@ -6,7 +6,7 @@ skills name the parts they read; nothing reads this file at runtime.
 | Part | Holds | Read by |
 |---|---|---|
 | `orchestrator.md` | the rules, the files, the modes, landing, reporting | every command except `factory-unlock` |
-| `hosts.md` | which host, and what every host shares about starting an agent, its model and effort, asking the user | every command that spawns or asks: run, task, approve, rework, answer, unlock |
+| `hosts.md` | which host, and what every host shares about starting an agent, its model and effort, asking the user | every command that spawns or asks: run, task, approve, rework, answer, unlock, estimate |
 | `hosts-claude.md` | how Claude Code starts, resumes and asks | read after `hosts.md` on Claude Code |
 | `hosts-codex.md` | how Codex starts, resumes and asks | read after `hosts.md` on Codex |
 | `lock.md` | the run lock | run, task, approve, rework, answer, unlock |
@@ -17,4 +17,5 @@ skills name the parts they read; nothing reads this file at runtime.
 | `lean.md` | lean tasks, built in the session and gated by their checks | run, task, when a task is lean or the user chose lean |
 | `concerns.md` | pending/resolved concern recovery, approver verdict and builder rework | run, task, only after an APPROVE is questioned or when resuming a concern |
 | `peer.md` | working with the peer vendor: who runs which agent, running one through the other CLI, falling back | run, task, only when the peer is on |
+| `estimate.md` | the estimate command: the basis, the complexity rubric, the rows, the table and the PDF document (`estimate-coefficients.json` holds the hours) | estimate |
 | `completion.md` | closing a finished plan | run, task, once every task has landed |
