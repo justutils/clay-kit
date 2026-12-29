@@ -1,0 +1,34 @@
+name: tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: python3 -m venv .venv && .venv/bin/pip install pytest
+      # Also checks that the marketplace and both plugin manifests carry the same version.
+      - run: .venv/bin/python scripts/validate.py
+      - run: .venv/bin/python -m pytest tests -q
+      - run: node --test tests/mod/*.test.ts
+
+  # After a push to master, tags and releases a new version of clay.
+  release:
+    needs: test
+    permissions:
+      contents: write
+    uses: justutils/.github/.github/workflows/release.yml@master
+    with:
+      version-file: |
+        plugins/clay/.claude-plugin/plugin.json
+        plugins/clay/.codex-plugin/plugin.json

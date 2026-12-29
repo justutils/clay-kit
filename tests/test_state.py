@@ -1334,8 +1334,9 @@ def test_lean_check_promotes_after_two_failed_runs(repo):
 
 def test_lean_check_does_not_count_the_red_runs_of_earlier_code(repo):
     """Test first: the Verify command fails before the implementation exists, more than once; that is not a struggling build."""
-    j = lean_job(repo, "`python3 -c 'import app.util as u; assert u.x == 3'`")
-    cmd = "python3 -c 'import app.util as u; assert u.x == 3'"
+    # -B: both versions of util.py have the same size and second, so a cached .pyc of the first would hide the second.
+    j = lean_job(repo, "`python3 -B -c 'import app.util as u; assert u.x == 3'`")
+    cmd = "python3 -B -c 'import app.util as u; assert u.x == 3'"
     (repo / "app/util.py").write_text("x = 2\n")
     state.run_check(repo, j["id"], cmd)
     state.run_check(repo, j["id"], cmd)
