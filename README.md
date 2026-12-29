@@ -81,12 +81,18 @@ python3 -m venv .venv && .venv/bin/pip install pytest
 
 `scripts/typecheck-mod.sh <loaded copy of the mod>` type-checks the progress mod against the engine's own types (a missing
 identifier in a render hook makes the engine skip the whole hook and draw nothing, and the static validation does not see it).
-`node --test tests/mod/` runs the pure logic of the mod.
+`node --test tests/mod/*.test.ts` runs the pure logic of the mod.
 `node scripts/screenshots.mjs` renders the dashboard on the fixture jobs and refreshes the README previews in `docs/images/`
 (needs `python3` and the `playwright` package).
 
 `scripts/validate.py` checks manifests, skill and agent frontmatter, and the rules of the tool
 (no dependency on other plugins, one style contract, invocation policy of each command).
+
+### New version
+
+Installed copies update only when the version changes. Set the same number in `.claude-plugin/marketplace.json`,
+`plugins/clay/.claude-plugin/plugin.json` and `plugins/clay/.codex-plugin/plugin.json`, and add its section to
+[CHANGELOG.md](CHANGELOG.md). After the merge to `master`, once the tests pass, the tag and the release are created automatically.
 
 ## Layout and licenses
 
