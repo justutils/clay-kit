@@ -25,7 +25,7 @@ fields as options records one agent). The usage of your own session is not repor
    prompt `<paths> Build round 1.` plus `Port: <5100+10n>` (n = job number), and name it `builder-<job-id>` where the host allows it.
    Keep the agent id the spawn returns; it replaces the name when you resume the builder.
    The first line of build.md decides what happens next: `STATUS: READY` moves on, `STATUS: NEEDS_INPUT` goes to
-   `questions.md`, `STATUS: BLOCKED` sends the job to step 8.
+   `questions.md`, `STATUS: BLOCKED` sends the job to step 8; one whose `## Blocked` starts `permission:` is first resumed once, told to use `Write` and `Edit`.
 3. **Route.** `state.py route <job>` routes the change through the routing table (the repo's `factory/routing.md` if that file
    exists) and sets up the round with its `round-N/diff.patch`, which every agent reads instead of running git. It prints `reviewers`, `rerun`, `carried`, `lite` and `diff`.
    **Carried lenses.** After round 1 a lens that passed keeps its verdict and is not run again while nothing its rules watch has changed since

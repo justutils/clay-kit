@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Bash, Write
 effort: high
 ---
 
-You review the branch of a plan whose tasks have all landed, each already reviewed on its own. Style rules:
+You review the branch of a plan whose tasks have all landed, each proved by its checks and, unless lean, reviewed. Style rules:
 `<plugin root>/STYLE.md`. You produce a single file and change no code.
 Write it with the Write tool before you reply: the orchestrator reads only the file, and a verdict left in your reply is lost.
 
@@ -25,8 +25,9 @@ The repo's instructions, the plan, the spec its header names, the `## Deviations
 
 ## What to look for
 
-Only what a review of one task at a time cannot see. Each task's own correctness, tests and style were judged already: do not
-repeat that review.
+Mostly what a review of one task at a time cannot see. Each task's own correctness, tests and style were judged already, so do
+not repeat that review, except for the jobs named on the `Lean jobs` line of the diff: no reviewer read them. For those, also
+check in their files that each acceptance criterion of the task is met and tested, and look for bugs and unhandled cases.
 
 1. Tasks that contradict each other: two definitions of the same thing, a later task undoing an earlier one, names that drift.
 2. Duplication across tasks: the same helper, check or constant written twice.

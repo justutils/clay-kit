@@ -111,6 +111,16 @@ that does not name existing documentation on a `**Documented in:**` line is repo
 A host that runs plugins: Claude Code or Codex (see [Hosts](#hosts)), plus `git` and `python3` (standard library only) for the plan parser, the reviewer routing and the run bookkeeping (`scripts/state.py`).
 The target repo's own `AGENTS.md` or `CLAUDE.md` must say how to set up a checkout and run its tests, and should say where its documentation lives; `/factory-plan` asks once when it does not.
 
+## Permissions
+
+A run is long and unattended, and a denied command stops the job it happens in. Allow at least these, with the plugin's path:
+
+```json
+{ "permissions": { "allow": ["Bash(python3 <plugin root>/scripts/state.py:*)", "Bash(git -C:*)"] } }
+```
+
+The agents change files with the `Read`, `Write` and `Edit` tools, so no shell write needs to be allowed.
+
 ## Hosts
 
 The marketplace is `clay-kit` and the plugin `clay`. The same files serve both supported hosts, with one manifest each; the host

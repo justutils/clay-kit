@@ -11,6 +11,9 @@ TASK_HEADING = re.compile(r"^#{2,4}\s+((?:Task|Phase|Step|Milestone|Wave)\b[^\n]
 FIELD = re.compile(r"^\s*\*\*(Repo|Tier|Depends|Files|Docs|Constraints|Accept|Verify):\*\*\s*(.*)$")
 TIERS = {"light", "medium", "careful", "heavy", "fable"}
 STEP = re.compile(r"^\s*[-*] \[([ xX-])\]\s*(.*)$")
+HEADING_NUMBER = re.compile(r"^\w+\s+#?(\d+)")  # the number right after the keyword, so the "3" of "Task: Upgrade to v3" is not one
+CONTAINERS = {"phase", "milestone", "wave"}  # a heading of these words that holds no work groups the tasks under it
+ITEM = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+(?!\[[ xX-]\])(.+)$")
 STATES = {" ": "open", "x": "done", "X": "done", "-": "cancelled"}
 BANNER = re.compile(r"^(?:>\s*)?(?:\*\*Status:\*\*|Status:)\s*(.+)$")
 SECTION = re.compile(r"^##\s+(.+)$")
@@ -82,6 +85,8 @@ class Plan:
     status: str = ""  # the `status:` of the YAML front matter, lowercased; empty when absent
     banner: str = ""  # a `**Status:** ...` or `Status: ...` line above the first task; empty when absent
     blocks: list[Task] = field(default_factory=list)  # every task, and every other checklist, in document order
+    headings: dict[int, int] = field(default_factory=dict)  # line index of each task heading to its task number
+    errors: list[str] = field(default_factory=list)  # what makes the plan impossible to run as written
 
     @property
     def state(self) -> str:
@@ -191,13 +196,25 @@ def parse_plan(text: str, default_repo: str = "") -> Plan:
     spec = ""
     banner = ""
     last_field = ""
+    headed: list[tuple[int, str, Task]] = []  # line index, keyword and block of every task heading
+    fence_verify: list[str] | None = None  # commands of a `**Verify:**` written as a fenced block
     lines = text.splitlines()
     body = _front_matter_end(lines)
     for i, line in enumerate(lines):
         if re.match(r"^\s*(```|~~~)", line):
             in_fence = not in_fence
+            if in_fence and last_field == "verify" and not current.verify:
+                fence_verify = []
+            elif not in_fence and fence_verify is not None:
+                current.verify = " ".join(f"`{c}`" for c in fence_verify)
+                fence_verify, last_field = None, ""
             continue
         if in_fence:
+            if fence_verify is not None:
+                if command := line.strip():
+                    if not command.startswith("#"):
+                        fence_verify.append(command)
+                continue
             # A commit step often shows its message in a fenced `git commit -m "..."`.
             if c := re.search(r"git commit(?: -\w+)* -m\s+[\"'](.+?)[\"']", line):
                 current.commits.append(c.group(1))
@@ -207,12 +224,14 @@ def parse_plan(text: str, default_repo: str = "") -> Plan:
             continue
         if m := TASK_HEADING.match(line):
             heading = m.group(1)
-            num = re.search(r"\d+", heading)
-            number = int(num.group()) if num else len(tasks) + 1
+            keyword = re.match(r"\w+", heading).group().lower()
+            num = HEADING_NUMBER.match(heading)
+            number = int(num.group(1)) if num else sum(k not in CONTAINERS for _, k, _ in headed) + 1
             name = _clean(heading.split(":", 1)[1] if ":" in heading else heading)
             current = Task(number=number, title=name)
             tasks.append(current)
             blocks.append(current)
+            headed.append((i, keyword, current))
             last_field = ""
             continue
         if m := SECTION.match(line):
@@ -229,6 +248,8 @@ def parse_plan(text: str, default_repo: str = "") -> Plan:
         if current.kind == "task" and (m := FIELD.match(line)):
             _apply_field(current, m.group(1), m.group(2).strip())
             last_field = m.group(1).lower()
+        elif last_field == "accept" and (m := ITEM.match(line)):
+            current.accept.append(m.group(1).strip())
         elif m := FILE_LINE.match(line):
             _declare(current, m.group(2), creates=_creates(m.group(1), m.group(2)))
         elif last_field == "files" and (m := re.match(r"^\s*[-*]\s+(?!\[[ xX-]\])(.*)$", line)):
@@ -241,22 +262,35 @@ def parse_plan(text: str, default_repo: str = "") -> Plan:
             current.steps.append(Step(STATES[m.group(1)], text))
             if c := re.match(r"Commit\b.*?`([^`]+)`", text):
                 current.commits.append(c.group(1))
+    work = any(k not in CONTAINERS for _, k, _ in headed)
+    headings: dict[int, int] = {}
+    for i, keyword, t in headed:
+        if work and keyword in CONTAINERS and not t.steps and not t.fields_seen and not t.files:
+            tasks.remove(t)
+            t.kind, t.number = "section", 0
+        else:
+            headings[i] = t.number
+    errors = []
+    for number in dict.fromkeys(t.number for t in tasks):
+        if len(same := [t.title for t in tasks if t.number == number]) > 1:
+            errors.append(f"task number {number} is used by {len(same)} tasks: {', '.join(same)}; task numbers must be unique integers")
     for t in tasks:
         if t.tier not in TIERS:
             t.warnings.append(f"unknown tier '{t.tier}', using medium")
             t.tier = "medium"
         for name in ("tier", "repo", "depends", "files", "accept", "verify"):
-            if name not in t.fields_seen:
+            # A field written with nothing in or under it counts as not written.
+            if name not in t.fields_seen or (name == "accept" and not t.accept) or (name == "verify" and not t.verify):
                 t.defaults_applied.append(name)
         # A light task that names no documentation declares that it changes none; any other tier is told so.
         if "docs" not in t.fields_seen and t.tier != "light":
             t.defaults_applied.append("docs")
         if "repo" not in t.fields_seen:
             t.repo = default_repo
-        if "accept" not in t.fields_seen:
+        if "accept" in t.defaults_applied:
             t.accept = [s.text for s in t.steps if s.state != "cancelled"]
     blocks = [b for b in blocks if b.kind == "task" or b.steps]
-    return Plan(title=title, tasks=tasks, spec=spec, status=status, banner=banner, blocks=blocks)
+    return Plan(title=title, tasks=tasks, spec=spec, status=status, banner=banner, blocks=blocks, headings=headings, errors=errors)
 
 
 def check_files(files: list[str], root: Path) -> tuple[list[str], list[str]]:

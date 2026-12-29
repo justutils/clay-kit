@@ -319,3 +319,49 @@ def test_deleted_files_are_told_apart_from_the_files_a_task_keeps():
     text = "# P\n\n### Task 1: A\n\n**Files:**\n- Modify: `src/lamp.py`\n- Delete: `src/candle.py`\n\n- [ ] do\n"
     t = parse_plan(text).tasks[0]
     assert t.files == ["src/lamp.py", "src/candle.py"] and t.files_delete == ["src/candle.py"]
+
+
+def test_a_phase_heading_without_steps_is_a_section_not_a_task():
+    text = "# P\n\n## Phase 1: setup\n\n### Task 1: A\n\n- [ ] do\n\n## Phase 2: more\n\n### Task 2: B\n\n- [ ] do\n"
+    assert [(t.number, t.title) for t in parse_plan(text).tasks] == [(1, "A"), (2, "B")]
+
+
+def test_phases_that_hold_the_steps_are_still_tasks():
+    text = "# P\n\n## Phase 1: setup\n\n- [ ] do\n\n## Phase 2: more\n\n- [ ] do\n"
+    assert [t.number for t in parse_plan(text).tasks] == [1, 2]
+
+
+def test_dotted_task_numbers_are_reported_as_duplicates():
+    text = "# P\n\n### Task 1.1: A\n\n- [ ] do\n\n### Task 1.2: B\n\n- [ ] do\n"
+    assert parse_plan(text).errors == ["task number 1 is used by 2 tasks: A, B; task numbers must be unique integers"]
+
+
+def test_unique_task_numbers_have_no_errors():
+    assert parse_plan("# P\n\n### Task 1: A\n\n- [ ] do\n\n### Task 2: B\n\n- [ ] do\n").errors == []
+
+
+def test_a_task_number_is_only_read_right_after_the_keyword():
+    text = "# P\n\n### Task: Upgrade to v3\n\n- [ ] do\n\n### Task: Other\n\n- [ ] do\n"
+    assert [t.number for t in parse_plan(text).tasks] == [1, 2]
+
+
+def test_accept_written_as_a_list_on_the_following_lines():
+    text = "# P\n\n### Task 1: A\n\n**Accept:**\n1. Returns 200.\n2. Rejects bad input.\n\n- [ ] do\n"
+    t = parse_plan(text).tasks[0]
+    assert t.accept == ["Returns 200.", "Rejects bad input."] and len(t.steps) == 1
+
+
+def test_accept_as_bullets_on_the_following_lines():
+    text = "# P\n\n### Task 1: A\n\n**Accept:**\n\n- Returns 200.\n- Rejects bad input.\n\n- [ ] do\n"
+    assert parse_plan(text).tasks[0].accept == ["Returns 200.", "Rejects bad input."]
+
+
+def test_verify_written_as_a_fenced_block():
+    text = "# P\n\n### Task 1: A\n\n**Verify:**\n\n```bash\nruff check .\npytest -q\n```\n\n- [ ] do\n"
+    t = parse_plan(text).tasks[0]
+    assert t.verify == "`ruff check .` `pytest -q`" and "verify" not in t.defaults_applied
+
+
+def test_a_fenced_block_after_a_step_is_not_taken_as_verify():
+    text = "# P\n\n### Task 1: A\n\n**Verify:** `pytest`\n\n- [ ] do\n\n```bash\nrm -rf build\n```\n"
+    assert parse_plan(text).tasks[0].verify == "`pytest`"

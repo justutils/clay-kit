@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -1096,10 +1097,14 @@ def test_close_plan_writes_the_final_review(locked_repo):
     (runs / f"{STEM}-final-2.md").write_text("VERDICT: CHANGES\n\n## Findings\n2. b.py:2: second, still open\n")
     state.final_verdict(locked_repo, STEM, True, {"model": "opus", "tokens": 50, "ms": 1000}, fix_job="004-fix")
     for n in (1, 2):
-        state.land_job(locked_repo, new(locked_repo, n)["id"], "committed", head="abc")
+        job = new(locked_repo, n)["id"]
+        (locked_repo / "factory/jobs" / job / "build.md").write_text("STATUS: READY\n\n## Deviations\n1. Not fixed: the split loses a cent\n")
+        state.land_job(locked_repo, job, "committed", head="abc")
     state.close_plan(locked_repo, PLAN_FILE)
     section = (locked_repo / PLAN_FILE).read_text().split("### Final review")[1]
     assert "First review: CHANGES, 2 finding(s)." in section and "Fix: job 004-fix." in section
+    divergences = (locked_repo / PLAN_FILE).read_text().split("### Divergences")[1].split("### Final review")[0]
+    assert "written before the final review" in divergences
     assert "2. b.py:2: second, still open" in section.split("Left open:")[1] and "a.py:1" not in section.split("Left open:")[1]
     row = next(l for l in (locked_repo / PLAN_FILE).read_text().splitlines() if l.startswith("| final |"))
     assert "opus" in row and "150" in row
@@ -2187,3 +2192,50 @@ def test_merge_lands_a_job_of_a_plan_that_is_not_committed_and_says_it_ticked_no
     git(Path(a["worktree"]), "commit", "-qam", "a")
     out = state.merge_job(isolated, a["id"])
     assert out["ok"] and out["plan_ticked"] is False
+
+
+def test_preflight_refuses_a_plan_with_duplicate_task_numbers(repo):
+    plan = repo / "docs/superpowers/plans/2026-01-01-dup.md"
+    plan.write_text("# P\n\n### Task 1.1: A\n\n- [ ] do\n\n### Task 1.2: B\n\n- [ ] do\n")
+    with pytest.raises(ValueError, match="task number 1 is used by 2 tasks"):
+        state.preflight(repo, "docs/superpowers/plans/2026-01-01-dup.md")
+
+
+def test_tick_plan_numbers_tasks_as_the_parser_does(repo):
+    plan = repo / "docs/superpowers/plans/2026-01-01-v3.md"
+    plan.write_text("# P\n\n### Task: Upgrade to v3\n\n- [ ] one\n\n### Task: Other\n\n- [ ] two\n")
+    assert state.tick_plan(repo, "docs/superpowers/plans/2026-01-01-v3.md", task=2)["ticked"] == 1
+    assert "- [ ] one" in plan.read_text() and "- [x] two" in plan.read_text()
+
+
+def test_record_agent_counts_a_usage_report_sent_twice_only_once(repo):
+    state.setup(repo, repo)
+    j = state.new_job(repo, "docs/superpowers/plans/2026-01-01-demo.md", 2, repo_name="demo", mode="isolated", branch="b", worktree=str(repo))
+    for _ in range(2):
+        a = state.record_agent(repo, j["id"], "builder", "sonnet", "medium", tokens=18298, ms=35114, tools=12)
+    assert (a["tokens"], a["ms"], a["tools"], a["runs"]) == (18298, 35114, 12, 1)
+    a = state.record_agent(repo, j["id"], "builder", "sonnet", "medium", tokens=20000, ms=30000, tools=9)
+    assert (a["tokens"], a["runs"]) == (38298, 2)
+
+
+def test_checks_run_at_the_same_time_are_all_recorded(repo):
+    state.setup(repo, repo)
+    j = state.new_job(repo, "docs/superpowers/plans/2026-01-01-demo.md", 2, repo_name="demo", mode="isolated", branch="b", worktree=str(repo))
+    cmds = [f"sleep 0.3; echo run-{i}" for i in range(4)]
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(lambda c: state.run_check(repo, j["id"], c), cmds))
+    records = state.read_checks(repo, j["id"])
+    assert sorted(r["n"] for r in records) == [1, 2, 3, 4]
+    assert sorted(Path(r["log"]).read_text().strip() for r in records) == ["run-0", "run-1", "run-2", "run-3"]
+
+
+def test_final_diff_names_the_jobs_no_reviewer_read(repo):
+    state.setup(repo, repo)
+    state.write_run(repo, PLAN_FILE, "current-branch")
+    lean = new(repo, 1)
+    state.write_job(repo, state.read_job(repo, lean["id"]) | {"lean": True})
+    full = new(repo, 2)
+    commit(repo, "x = 2\n", "alpha change")
+    text = Path(state.final_diff(repo, STEM)["patch"]).read_text()
+    line = next(ln for ln in text.splitlines() if ln.startswith("# Lean jobs"))
+    assert lean["id"] in line and full["id"] not in line
