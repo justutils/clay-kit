@@ -5,10 +5,10 @@ import re
 import sys
 from pathlib import Path
 
-MANUAL_ONLY = {"factory-run", "factory-task", "factory-status", "factory-approve", "factory-rework", "factory-answer", "factory-unlock", "factory-backlog"}
+MANUAL_ONLY = {"factory-run", "factory-task", "factory-status", "factory-approve", "factory-rework", "factory-answer", "factory-unlock", "factory-backlog", "factory-estimate"}
 AUTO_ALLOWED = {"factory-brainstorm", "factory-plan"}
 # The commands that spawn an agent or ask the user: they read how to do it on each host.
-SPAWNING = {"factory-run", "factory-task", "factory-approve", "factory-rework", "factory-answer", "factory-unlock"}
+SPAWNING = {"factory-run", "factory-task", "factory-approve", "factory-rework", "factory-answer", "factory-unlock", "factory-estimate"}
 CODEX_HOOKS = {"hooks": {}}
 SHARED_KEYS = ("name", "version", "description")
 POLICY_LINE = "allow_implicit_invocation: false"
